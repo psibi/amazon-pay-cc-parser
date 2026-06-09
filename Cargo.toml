@@ -1,0 +1,20 @@
+[package]
+name = "amazon-pay-cc-parser"
+version = "0.1.0"
+edition = "2021"
+default-run = "amazon-pay-cc-parser"
+
+[lib]
+name = "amazon_pay_cc_parser"
+path = "src/lib.rs"
+
+[workspace]
+members = ["cc-parser-ui"]
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+winnow = { version = "1", features = ["parser", "ascii"] }
+csv = "1"
+anyhow = "1"
+rust_decimal = "1"
+lopdf = { version = "0.41", default-features = false }
