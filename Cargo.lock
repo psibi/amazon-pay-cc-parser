@@ -318,6 +318,7 @@ dependencies = [
  "getrandom 0.4.2",
  "js-sys",
  "leptos",
+ "rust_decimal",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

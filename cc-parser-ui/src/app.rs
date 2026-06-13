@@ -359,6 +359,22 @@ pub fn App() -> impl IntoView {
                                     }
                                 }).collect::<Vec<_>>()}
                             </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="3"></td>
+                                    <td class="total-debit">
+                                        {{
+                                            let total: rust_decimal::Decimal = txns.iter()
+                                                .filter(|t| !t.is_credit)
+                                                .filter(|t| !t.description.to_lowercase().contains("payment received"))
+                                                .map(|t| t.amount)
+                                                .sum();
+                                            format!("Total: -{:.2}", total)
+                                        }}
+                                    </td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     }.into_any()
                 }

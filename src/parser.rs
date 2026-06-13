@@ -207,44 +207,106 @@ fn multi_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
     let date_str = date_parser.parse_next(input)?;
     line_ending.parse_next(input)?;
 
+    let mut reference: Option<String> = None;
+    let mut description_parts: Vec<String> = Vec::new();
+    let mut reward_points: Option<u32> = None;
+    let mut amount_result: Option<(rust_decimal::Decimal, bool)> = None;
+
     for _iter in 0..10000 {
         multispace0.parse_next(input)?;
         let line: &str = till_line_ending.parse_next(input)?;
         let trimmed = line.trim();
+
         if trimmed == "#" {
             line_ending.parse_next(input)?;
             continue;
         }
-        if trimmed.chars().all(|c| c.is_ascii_digit()) && trimmed.len() >= 8 {
-            let reference = trimmed.to_string();
+        if trimmed.is_empty() {
             line_ending.parse_next(input)?;
-
-            multispace0.parse_next(input)?;
-            let description = till_line_ending
-                .map(|s: &str| s.trim().to_string())
-                .parse_next(input)?;
-            line_ending.parse_next(input)?;
-
-            multispace0.parse_next(input)?;
-            let reward_points = digit1.parse_to::<u32>().parse_next(input)?;
-            line_ending.parse_next(input)?;
-
-            multispace0.parse_next(input)?;
-            let (amount, is_credit) = amount_parser.parse_next(input)?;
-            let _ = opt(line_ending).parse_next(input)?;
-
-            return Ok(Transaction {
-                date: date_str,
-                description,
-                amount,
-                is_credit,
-                reward_points,
-                reference,
-            });
+            continue;
         }
+
+        if reference.is_none() {
+            // Try to extract reference from start of line: digits followed by
+            // space and optional description text
+            if let Some(space_pos) = trimmed.find(' ') {
+                let first_word = &trimmed[..space_pos];
+                if first_word.chars().all(|c| c.is_ascii_digit()) && first_word.len() >= 8 {
+                    reference = Some(first_word.to_string());
+                    let rest = trimmed[space_pos + 1..].trim();
+                    if !rest.is_empty() {
+                        description_parts.push(rest.to_string());
+                    }
+                    line_ending.parse_next(input)?;
+                    continue;
+                }
+            }
+            // Pure reference line (all digits)
+            if trimmed.chars().all(|c| c.is_ascii_digit()) && trimmed.len() >= 8 {
+                reference = Some(trimmed.to_string());
+                line_ending.parse_next(input)?;
+                continue;
+            }
+            // No reference found yet — can't proceed
+            line_ending.parse_next(input)?;
+            continue;
+        }
+
+        // We have a reference. Check if this line is reward + amount (termination).
+        let parts: Vec<&str> = trimmed.split_whitespace().collect();
+        let maybe_terminator = parts.len() >= 2
+            && parts[parts.len() - 2].chars().all(|c| c.is_ascii_digit())
+            && parts[parts.len() - 1]
+                .replace(',', "")
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == '.');
+        if maybe_terminator && description_parts.is_empty() {
+            // No description yet — this line must be the description
+            description_parts.push(trimmed.to_string());
+            line_ending.parse_next(input)?;
+            continue;
+        }
+        if maybe_terminator && !description_parts.is_empty() {
+            // This is the reward + amount termination line
+            let reward_str = parts[parts.len() - 2];
+            let amount_str = parts[parts.len() - 1];
+            if let Ok(r) = reward_str.parse::<u32>() {
+                reward_points = Some(r);
+            }
+            let is_credit = amount_str.ends_with("CR");
+            let cleaned = amount_str
+                .trim_end_matches("CR")
+                .trim()
+                .replace(',', "");
+            if let Ok(a) = cleaned.parse::<rust_decimal::Decimal>() {
+                amount_result = Some((a, is_credit));
+            }
+            line_ending.parse_next(input)?;
+            break;
+        }
+
+        // Otherwise, it's a description continuation line
+        description_parts.push(trimmed.to_string());
         line_ending.parse_next(input)?;
     }
-    Err(winnow::error::ErrMode::from_input(input))
+
+    let reference = reference.ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+    let description = description_parts.join(" ");
+    if description.is_empty() {
+        return Err(winnow::error::ErrMode::from_input(input));
+    }
+    let reward_points = reward_points.ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+    let (amount, is_credit) =
+        amount_result.ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+
+    Ok(Transaction {
+        date: date_str,
+        description,
+        amount,
+        is_credit,
+        reward_points,
+        reference,
+    })
 }
 
 fn skip_line(input: &mut &str) -> ModalResult<()> {
@@ -930,14 +992,63 @@ pub fn parse_transactions(text: &str) -> Vec<Transaction> {
                 continue;
             }
 
-            if let Ok(t) = multi_line_transaction.parse_next(&mut input) {
+            let mut peek_input = input;
+            if let Ok(t) = multi_line_transaction.parse_next(&mut peek_input) {
                 if !transactions
                     .iter()
                     .any(|existing: &Transaction| existing.reference == t.reference)
                 {
                     transactions.push(t);
                 }
+                input = peek_input;
                 continue;
+            }
+
+            // Fallback: description/reward/amount split across lines.
+            // Merge current line with next 1-3 non-date lines and retry
+            // single-line parsing.
+            let mut lines = input.lines();
+            let base_line = lines.next().unwrap_or("");
+            let mut merged = base_line.to_string();
+            let mut consumed_count = 1;
+            for line in lines.by_ref().take(3) {
+                let trimmed = line.trim();
+                if trimmed.is_empty()
+                    || find_date_offset(trimmed).is_some()
+                    || trimmed == "#"
+                {
+                    break;
+                }
+                merged.push(' ');
+                merged.push_str(trimmed);
+                consumed_count += 1;
+            }
+            if consumed_count > 1 {
+                let mut merged_peek = merged.as_str();
+                if let Ok(t) = single_line_transaction.parse_next(&mut merged_peek)
+                {
+                    if !transactions
+                        .iter()
+                        .any(|existing: &Transaction| existing.reference
+                            == t.reference)
+                    {
+                        transactions.push(t);
+                    }
+                    // Advance input past all consumed lines
+                    let mut chars = 0;
+                    for (i, line) in input.lines().enumerate() {
+                        if i >= consumed_count {
+                            break;
+                        }
+                        chars += line.len();
+                        // Add newline length (1 for \n, or line ending length)
+                        if i < consumed_count - 1 {
+                            chars += 1; // assume \n
+                        }
+                    }
+                    input = &input[chars..];
+                    continue;
+                }
             }
         }
 
