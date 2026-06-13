@@ -60,12 +60,7 @@ fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
     for part in &parts {
         if let Some(idx) = part.find("IN") {
             let after_in = &part[idx + 2..];
-            if !after_in.is_empty()
-                && after_in
-                    .chars()
-                    .next()
-                    .map_or(false, |c| c.is_ascii_digit())
-            {
+            if !after_in.is_empty() && after_in.chars().next().is_some_and(|c| c.is_ascii_digit()) {
                 let desc_part = &part[..idx + 2];
                 if !desc_part.is_empty() {
                     normalized.push(desc_part.to_string());
@@ -261,8 +256,8 @@ fn skip_line(input: &mut &str) -> ModalResult<()> {
 fn find_date_offset(s: &str) -> Option<usize> {
     let first_line = s.lines().next()?;
     let bytes = first_line.as_bytes();
-    for i in 0..bytes.len().saturating_sub(9) {
-        if bytes[i].is_ascii_digit()
+    (0..bytes.len().saturating_sub(9)).find(|&i| {
+        bytes[i].is_ascii_digit()
             && bytes[i + 1].is_ascii_digit()
             && bytes[i + 2] == b'/'
             && bytes[i + 3].is_ascii_digit()
@@ -272,11 +267,7 @@ fn find_date_offset(s: &str) -> Option<usize> {
             && bytes[i + 7].is_ascii_digit()
             && bytes[i + 8].is_ascii_digit()
             && bytes[i + 9].is_ascii_digit()
-        {
-            return Some(i);
-        }
-    }
-    None
+    })
 }
 
 fn is_card_number_line(s: &str) -> bool {
@@ -573,7 +564,7 @@ fn merge_description_continuations(lines: Vec<String>, target_count: usize) -> V
             && !lines[i + 1]
                 .chars()
                 .next()
-                .map_or(false, |c| c.is_uppercase())
+                .is_some_and(|c| c.is_uppercase())
         {
             i += 1;
             combined.push(' ');
@@ -682,7 +673,7 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
 
         let (date, reference) = match date_ref_line {
             Some(line) => {
-                let parts: Vec<&str> = line.trim().split_whitespace().collect();
+                let parts: Vec<&str> = line.split_whitespace().collect();
                 (parts[0].to_string(), parts[1].to_string())
             }
             None => {
@@ -789,11 +780,10 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                     before_intl
                         .lines()
                         .rev()
-                        .filter(|l| {
+                        .find(|l| {
                             let t = l.trim();
                             !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())
                         })
-                        .next()
                         .and_then(|s| s.trim().parse::<u32>().ok())
                 })
                 .unwrap_or(0)
@@ -876,6 +866,89 @@ where
     results
 }
 
+pub fn parse_transactions(text: &str) -> Vec<Transaction> {
+    let mut transactions = Vec::new();
+
+    let intl_txns = extract_international_transactions(text);
+    for t in &intl_txns {
+        if !transactions
+            .iter()
+            .any(|existing: &Transaction| existing.reference == t.reference)
+        {
+            transactions.push(t.clone());
+        }
+    }
+
+    let cs_txns = extract_credit_summary_transactions(text);
+    for t in &cs_txns {
+        if !transactions
+            .iter()
+            .any(|existing: &Transaction| existing.reference == t.reference)
+        {
+            transactions.push(t.clone());
+        }
+    }
+
+    let mut input = text;
+    for _main_iter in 0..50000 {
+        let remaining = input.trim_start();
+        if remaining.is_empty() {
+            break;
+        }
+        input = remaining;
+
+        if is_card_number_line(input) {
+            skip_line(&mut input).ok();
+            continue;
+        }
+
+        let first_line = input.lines().next().unwrap_or("");
+        if first_line.trim() == "#" {
+            skip_line(&mut input).ok();
+            continue;
+        }
+
+        if let Some(offset) = find_date_offset(input) {
+            if offset > 0 {
+                input = &input[offset..];
+            }
+
+            let mut peek_input = input;
+            if let Ok(t) = single_line_transaction.parse_next(&mut peek_input) {
+                if !transactions
+                    .iter()
+                    .any(|existing: &Transaction| existing.reference == t.reference)
+                {
+                    transactions.push(t);
+                }
+                input = peek_input;
+                continue;
+            }
+
+            if is_tabular_date_ref(input.lines().next().unwrap_or("")) {
+                skip_line(&mut input).ok();
+                continue;
+            }
+
+            if let Ok(t) = multi_line_transaction.parse_next(&mut input) {
+                if !transactions
+                    .iter()
+                    .any(|existing: &Transaction| existing.reference == t.reference)
+                {
+                    transactions.push(t);
+                }
+                continue;
+            }
+        }
+
+        if skip_line(&mut input).is_err() {
+            break;
+        }
+    }
+
+    transactions
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -905,7 +978,7 @@ SPENDS OVERVIEW                                        Date                     
         );
         assert_eq!(transactions[3].description, "STREAMING SERVICE IN");
         assert_eq!(transactions[3].amount, rust_decimal::Decimal::new(19900, 2));
-        assert_eq!(transactions[3].is_credit, false);
+        assert!(!transactions[3].is_credit);
     }
 
     #[test]
@@ -997,87 +1070,4 @@ MOST IMPORTANT TERMS
         assert!(!streaming.is_credit);
         assert_eq!(streaming.reward_points, 1);
     }
-}
-
-pub fn parse_transactions(text: &str) -> Vec<Transaction> {
-    let mut transactions = Vec::new();
-
-    let intl_txns = extract_international_transactions(text);
-    for t in &intl_txns {
-        if !transactions
-            .iter()
-            .any(|existing: &Transaction| existing.reference == t.reference)
-        {
-            transactions.push(t.clone());
-        }
-    }
-
-    let cs_txns = extract_credit_summary_transactions(text);
-    for t in &cs_txns {
-        if !transactions
-            .iter()
-            .any(|existing: &Transaction| existing.reference == t.reference)
-        {
-            transactions.push(t.clone());
-        }
-    }
-
-    let mut input = text;
-    for _main_iter in 0..50000 {
-        let remaining = input.trim_start();
-        if remaining.is_empty() {
-            break;
-        }
-        input = remaining;
-
-        if is_card_number_line(input) {
-            skip_line(&mut input).ok();
-            continue;
-        }
-
-        let first_line = input.lines().next().unwrap_or("");
-        if first_line.trim() == "#" {
-            skip_line(&mut input).ok();
-            continue;
-        }
-
-        if let Some(offset) = find_date_offset(input) {
-            if offset > 0 {
-                input = &input[offset..];
-            }
-
-            let mut peek_input = input;
-            if let Ok(t) = single_line_transaction.parse_next(&mut peek_input) {
-                if !transactions
-                    .iter()
-                    .any(|existing: &Transaction| existing.reference == t.reference)
-                {
-                    transactions.push(t);
-                }
-                input = peek_input;
-                continue;
-            }
-
-            if is_tabular_date_ref(input.lines().next().unwrap_or("")) {
-                skip_line(&mut input).ok();
-                continue;
-            }
-
-            if let Ok(t) = multi_line_transaction.parse_next(&mut input) {
-                if !transactions
-                    .iter()
-                    .any(|existing: &Transaction| existing.reference == t.reference)
-                {
-                    transactions.push(t);
-                }
-                continue;
-            }
-        }
-
-        if skip_line(&mut input).is_err() {
-            break;
-        }
-    }
-
-    transactions
 }
