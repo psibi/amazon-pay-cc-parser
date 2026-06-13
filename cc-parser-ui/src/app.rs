@@ -1,5 +1,5 @@
 use amazon_pay_cc_parser::{self, parser};
-use leptos::prelude::*;
+use leptos::{html::Input, prelude::*};
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Blob, BlobPropertyBag, HtmlInputElement, Url};
@@ -169,6 +169,16 @@ pub fn App() -> impl IntoView {
         set_password.set(String::new());
     };
 
+    let password_input_ref = NodeRef::<Input>::new();
+
+    let _ = Effect::new(move || {
+        if encrypted.get() {
+            if let Some(input) = password_input_ref.get() {
+                let _ = input.focus();
+            }
+        }
+    });
+
     let on_password_keydown = move |ev: leptos::ev::KeyboardEvent| {
         if ev.key() == "Enter" {
             let pwd = password.get();
@@ -289,6 +299,7 @@ pub fn App() -> impl IntoView {
                     <input
                         type="password"
                         placeholder="PDF password"
+                        node_ref=password_input_ref
                         on:input=move |ev| {
                             set_password.set(event_target_value(&ev));
                         }
@@ -361,15 +372,14 @@ pub fn App() -> impl IntoView {
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="3"></td>
-                                    <td class="total-debit">
+                                    <td colspan="3">"Total (excl. payments)"</td>
+                                    <td class="debit">
                                         {{
                                             let total: rust_decimal::Decimal = txns.iter()
-                                                .filter(|t| !t.is_credit)
                                                 .filter(|t| !t.description.to_lowercase().contains("payment received"))
-                                                .map(|t| t.amount)
-                                                .sum();
-                                            format!("Total: -{:.2}", total)
+                                                .map(|t| if t.is_credit { t.amount } else { -t.amount })
+                                                .sum::<rust_decimal::Decimal>();
+                                            format!("{:.2}", total)
                                         }}
                                     </td>
                                     <td></td>

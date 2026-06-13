@@ -12,7 +12,7 @@ pub struct Transaction {
     pub description: String,
     pub amount: rust_decimal::Decimal,
     pub is_credit: bool,
-    pub reward_points: u32,
+    pub reward_points: i32,
     pub reference: String,
 }
 
@@ -23,21 +23,6 @@ fn date_parser(input: &mut &str) -> ModalResult<String> {
     '/'.parse_next(input)?;
     let y = take_while(4..=4, |c: char| c.is_ascii_digit()).parse_next(input)?;
     Ok(format!("{}/{}/{}", d, m, y))
-}
-
-fn amount_parser(input: &mut &str) -> ModalResult<(rust_decimal::Decimal, bool)> {
-    let raw: &str = till_line_ending.parse_next(input)?;
-    let raw = raw.trim();
-    let is_credit = raw.ends_with(" CR") || raw.ends_with("CR");
-    let cleaned = raw
-        .trim_end_matches(" CR")
-        .trim_end_matches("CR")
-        .trim()
-        .replace(',', "");
-    let amount: rust_decimal::Decimal = cleaned
-        .parse()
-        .map_err(|_| winnow::error::ErrMode::from_input(input))?;
-    Ok((amount, is_credit))
 }
 
 fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
@@ -162,7 +147,7 @@ fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
             .pop()
             .ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
         // Detect which is amount (decimal) and which is reward (small integer)
-        let last_is_reward = last.parse::<u32>().is_ok()
+        let last_is_reward = last.parse::<i32>().is_ok()
             && second
                 .replace(',', "")
                 .parse::<rust_decimal::Decimal>()
@@ -187,7 +172,7 @@ fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
         .parse()
         .map_err(|_| winnow::error::ErrMode::from_input(input))?;
 
-    let reward_points: u32 = reward_str
+    let reward_points: i32 = reward_str
         .parse()
         .map_err(|_| winnow::error::ErrMode::from_input(input))?;
 
@@ -209,7 +194,7 @@ fn multi_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
 
     let mut reference: Option<String> = None;
     let mut description_parts: Vec<String> = Vec::new();
-    let mut reward_points: Option<u32> = None;
+    let mut reward_points: Option<i32> = None;
     let mut amount_result: Option<(rust_decimal::Decimal, bool)> = None;
 
     for _iter in 0..10000 {
@@ -270,14 +255,11 @@ fn multi_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
             // This is the reward + amount termination line
             let reward_str = parts[parts.len() - 2];
             let amount_str = parts[parts.len() - 1];
-            if let Ok(r) = reward_str.parse::<u32>() {
+            if let Ok(r) = reward_str.parse::<i32>() {
                 reward_points = Some(r);
             }
             let is_credit = amount_str.ends_with("CR");
-            let cleaned = amount_str
-                .trim_end_matches("CR")
-                .trim()
-                .replace(',', "");
+            let cleaned = amount_str.trim_end_matches("CR").trim().replace(',', "");
             if let Ok(a) = cleaned.parse::<rust_decimal::Decimal>() {
                 amount_result = Some((a, is_credit));
             }
@@ -419,7 +401,7 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
         collect_all_column_lines_in_section(section, "Transaction Details", desc_predicate);
 
     // Collect additional descriptions after "# International Spends" if we have fewer than dates
-    let mut intl_rewards: Vec<u32> = Vec::new();
+    let mut intl_rewards: Vec<i32> = Vec::new();
     if raw_descriptions.len() < dates.len() {
         let intl_pos = section.find("# International Spends");
         if let Some(p) = intl_pos {
@@ -479,7 +461,7 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
                 if let Some(space_pos) = t.rfind(' ') {
                     let maybe_reward = &t[space_pos + 1..];
                     if maybe_reward.chars().all(|c| c.is_ascii_digit()) {
-                        if let Ok(r) = maybe_reward.parse::<u32>() {
+                        if let Ok(r) = maybe_reward.parse::<i32>() {
                             intl_rewards.push(r);
                             raw_descriptions.push(t[..space_pos].to_string());
                             continue;
@@ -566,7 +548,7 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
                 !t.is_empty()
                     && t.len() <= 4
                     && t.chars().all(|c| c.is_ascii_digit())
-                    && t.parse::<u32>().is_ok()
+                    && t.parse::<i32>().is_ok()
             })
             .take(dates.len())
             .map(|l| l.trim().to_string())
@@ -588,7 +570,7 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
             .unwrap_or(rust_decimal::Decimal::ZERO);
         let reward = reward_strs
             .get(i)
-            .and_then(|r| r.trim().parse::<u32>().ok())
+            .and_then(|r| r.trim().parse::<i32>().ok())
             .unwrap_or(0);
         results.push(Transaction {
             date: dates[i].clone(),
@@ -813,7 +795,7 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                             if maybe_reward.chars().all(|c| c.is_ascii_digit()) {
                                 return (
                                     d[..space_pos].to_string(),
-                                    maybe_reward.parse::<u32>().ok(),
+                                    maybe_reward.parse::<i32>().ok(),
                                 );
                             }
                         }
@@ -834,7 +816,7 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                         t.chars().all(|c| c.is_ascii_digit())
                     })
                     .last()
-                    .and_then(|s| s.parse::<u32>().ok())
+                    .and_then(|s| s.parse::<i32>().ok())
                 })
                 .or_else(|| {
                     let intl_pos = after.rfind("Intl.#").unwrap_or(after.len());
@@ -846,7 +828,7 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                             let t = l.trim();
                             !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())
                         })
-                        .and_then(|s| s.trim().parse::<u32>().ok())
+                        .and_then(|s| s.trim().parse::<i32>().ok())
                 })
                 .unwrap_or(0)
         });
@@ -1013,10 +995,7 @@ pub fn parse_transactions(text: &str) -> Vec<Transaction> {
             let mut consumed_count = 1;
             for line in lines.by_ref().take(3) {
                 let trimmed = line.trim();
-                if trimmed.is_empty()
-                    || find_date_offset(trimmed).is_some()
-                    || trimmed == "#"
-                {
+                if trimmed.is_empty() || find_date_offset(trimmed).is_some() || trimmed == "#" {
                     break;
                 }
                 merged.push(' ');
@@ -1025,12 +1004,10 @@ pub fn parse_transactions(text: &str) -> Vec<Transaction> {
             }
             if consumed_count > 1 {
                 let mut merged_peek = merged.as_str();
-                if let Ok(t) = single_line_transaction.parse_next(&mut merged_peek)
-                {
+                if let Ok(t) = single_line_transaction.parse_next(&mut merged_peek) {
                     if !transactions
                         .iter()
-                        .any(|existing: &Transaction| existing.reference
-                            == t.reference)
+                        .any(|existing: &Transaction| existing.reference == t.reference)
                     {
                         transactions.push(t);
                     }
