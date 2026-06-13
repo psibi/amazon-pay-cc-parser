@@ -6,8 +6,8 @@
     <title>Amazon Pay CC Parser</title>
     
 <script type="module">
-import init, * as bindings from '/amazon-pay-cc-parser/cc-parser-ui-cda0bf3243c5fad.js';
-const wasm = await init({ module_or_path: '/amazon-pay-cc-parser/cc-parser-ui-cda0bf3243c5fad_bg.wasm' });
+import init, * as bindings from '/amazon-pay-cc-parser/cc-parser-ui-220b1cf3e2dbb10a.js';
+const wasm = await init({ module_or_path: '/amazon-pay-cc-parser/cc-parser-ui-220b1cf3e2dbb10a_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -59,24 +59,27 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
             max-height: 200px; white-space: pre;
         }
         .password-prompt {
-            margin: 16px 0; padding: 16px 20px; background: #fff; border-radius: 6px;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin: 16px 0; padding: 20px; background: #fff; border: 2px solid #fbbf24;
+            border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1);
         }
-        .password-prompt p { margin-bottom: 10px; color: #333; }
+        .password-prompt p { margin-bottom: 12px; color: #92400e; }
         .password-prompt input[type="password"] {
-            padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 4px;
-            font-size: 0.9rem; width: 220px; margin-right: 8px;
+            width: 100%; padding: 10px 14px; border: 1px solid #d1d5db;
+            border-radius: 6px; font-size: 1rem; margin-bottom: 12px;
         }
+        .password-prompt input[type="password"]:focus { outline: none; border-color: #2563eb; }
+        .password-actions { display: flex; gap: 10px; }
         .decrypt-btn {
-            padding: 8px 18px; background: #2563eb; color: #fff; border: none;
-            border-radius: 6px; cursor: pointer; font-weight: 500; margin-right: 6px;
+            padding: 8px 20px; background: #2563eb; color: #fff; border: none;
+            border-radius: 6px; cursor: pointer; font-weight: 500;
         }
         .decrypt-btn:hover { background: #1d4ed8; }
         .cancel-btn {
-            padding: 8px 18px; background: #e5e7eb; color: #333; border: none;
+            padding: 8px 20px; background: #f3f4f6; color: #374151; border: 1px solid #d1d5db;
             border-radius: 6px; cursor: pointer; font-weight: 500;
         }
-        .cancel-btn:hover { background: #d1d5db; }
+        .cancel-btn:hover { background: #e5e7eb; }
+        tfoot td { padding: 12px 14px; border-top: 2px solid #e2e8f0; font-weight: 700; background: #fafafa; }
         .privacy-note {
             text-align: center; font-size: 0.8rem; color: #94a3b8;
             margin-top: 16px; padding: 6px 12px;
@@ -97,7 +100,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
         footer a:hover { background: #f1f5f9; color: #2563eb; text-decoration: none; }
         footer .sep { color: #cbd5e1; user-select: none; }
     </style>
-<link rel="modulepreload" href="/amazon-pay-cc-parser/cc-parser-ui-cda0bf3243c5fad.js" crossorigin="anonymous"><link rel="preload" href="/amazon-pay-cc-parser/cc-parser-ui-cda0bf3243c5fad_bg.wasm" crossorigin="anonymous" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="/amazon-pay-cc-parser/cc-parser-ui-220b1cf3e2dbb10a.js" crossorigin="anonymous"><link rel="preload" href="/amazon-pay-cc-parser/cc-parser-ui-220b1cf3e2dbb10a_bg.wasm" crossorigin="anonymous" as="fetch" type="application/wasm"></head>
 <body>
     <main id="app"></main>
 </body>
