@@ -79,7 +79,11 @@ fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
                 let num_part = if let Some(dot_pos) = cleaned.find('.') {
                     let int_part = &cleaned[..dot_pos];
                     let frac_part = &cleaned[dot_pos + 1..];
-                    let frac2 = if frac_part.len() >= 2 { &frac_part[..2] } else { frac_part };
+                    let frac2 = if frac_part.len() >= 2 {
+                        &frac_part[..2]
+                    } else {
+                        frac_part
+                    };
                     format!("{}.{}", int_part, frac2)
                 } else {
                     cleaned
@@ -122,7 +126,9 @@ fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
                 .replace(',', "")
                 .chars()
                 .all(|c| c.is_ascii_digit() || c == '.')
-            && norm_parts[i].chars().any(|c| c == '.' || c.is_ascii_digit())
+            && norm_parts[i]
+                .chars()
+                .any(|c| c == '.' || c.is_ascii_digit())
             && norm_parts[i + 1].len() == 3
             && norm_parts[i + 1].chars().all(|c| c.is_ascii_uppercase())
             && norm_parts[i + 1] != "CR"
@@ -142,19 +148,30 @@ fn single_line_transaction(input: &mut &str) -> ModalResult<Transaction> {
         return Err(winnow::error::ErrMode::from_input(input));
     }
 
-    let last = norm_parts.pop().ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+    let last = norm_parts
+        .pop()
+        .ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
     let (amount_str, reward_str) = if last == "CR" {
         if norm_parts.len() < 2 {
             return Err(winnow::error::ErrMode::from_input(input));
         }
-        let amt = norm_parts.pop().ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
-        let rew = norm_parts.pop().ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+        let amt = norm_parts
+            .pop()
+            .ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+        let rew = norm_parts
+            .pop()
+            .ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
         (format!("{} CR", amt), rew.to_string())
     } else {
-        let second = norm_parts.pop().ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
+        let second = norm_parts
+            .pop()
+            .ok_or_else(|| winnow::error::ErrMode::from_input(input))?;
         // Detect which is amount (decimal) and which is reward (small integer)
         let last_is_reward = last.parse::<u32>().is_ok()
-            && second.replace(',', "").parse::<rust_decimal::Decimal>().is_ok();
+            && second
+                .replace(',', "")
+                .parse::<rust_decimal::Decimal>()
+                .is_ok();
         if last_is_reward {
             (second.to_string(), last.to_string())
         } else {
@@ -393,7 +410,14 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
                 }
                 // Must look like a merchant description: ASCII letters, spaces, digits, common punctuation
                 let is_merchant = t.chars().all(|c| {
-                    c.is_ascii_alphabetic() || c == ' ' || c.is_ascii_digit() || c == '.' || c == '&' || c == '/' || c == '-' || c == ','
+                    c.is_ascii_alphabetic()
+                        || c == ' '
+                        || c.is_ascii_digit()
+                        || c == '.'
+                        || c == '&'
+                        || c == '/'
+                        || c == '-'
+                        || c == ','
                 }) && t.chars().any(|c| c.is_ascii_uppercase());
                 if !is_merchant {
                     continue;
@@ -450,11 +474,7 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
         "Intl.#",
         |line| {
             let t = line.trim();
-            if t.is_empty()
-                || t == "amount"
-                || t.contains("Amount")
-                || t.contains("Intl.#")
-            {
+            if t.is_empty() || t == "amount" || t.contains("Amount") || t.contains("Intl.#") {
                 return false;
             }
             let cleaned = t.replace(',', "");
@@ -531,10 +551,7 @@ fn extract_credit_summary_transactions(text: &str) -> Vec<Transaction> {
 
 fn is_description_continuation(s: &str) -> bool {
     let t = s.trim();
-    t.starts_with("HTTP")
-        || t.starts_with("WWW")
-        || t.starts_with("//")
-        || t.starts_with("HTTPS")
+    t.starts_with("HTTP") || t.starts_with("WWW") || t.starts_with("//") || t.starts_with("HTTPS")
 }
 
 fn merge_description_continuations(lines: Vec<String>, target_count: usize) -> Vec<String> {
@@ -553,7 +570,10 @@ fn merge_description_continuations(lines: Vec<String>, target_count: usize) -> V
         // Also merge if we still have too many lines and next line doesn't look standalone
         if merged.len() + (lines.len() - i) > target_count
             && i + 1 < lines.len()
-            && !lines[i + 1].chars().next().map_or(false, |c| c.is_uppercase())
+            && !lines[i + 1]
+                .chars()
+                .next()
+                .map_or(false, |c| c.is_uppercase())
         {
             i += 1;
             combined.push(' ');
@@ -565,7 +585,11 @@ fn merge_description_continuations(lines: Vec<String>, target_count: usize) -> V
     merged
 }
 
-fn collect_all_column_lines_in_section<F>(text: &str, header_marker: &str, predicate: F) -> Vec<String>
+fn collect_all_column_lines_in_section<F>(
+    text: &str,
+    header_marker: &str,
+    predicate: F,
+) -> Vec<String>
 where
     F: Fn(&str) -> bool,
 {
@@ -595,12 +619,7 @@ where
     results
 }
 
-fn extract_column_lines<F>(
-    text: &str,
-    header_marker: &str,
-    predicate: F,
-    max: usize,
-) -> Vec<String>
+fn extract_column_lines<F>(text: &str, header_marker: &str, predicate: F, max: usize) -> Vec<String>
 where
     F: Fn(&str) -> bool,
 {
@@ -651,18 +670,15 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
         let abs_pos = search_from + pos;
 
         let before = &text[..abs_pos];
-        let date_ref_line = before
-            .lines()
-            .rev()
-            .find(|line| {
-                let t = line.trim();
-                let parts: Vec<&str> = t.split_whitespace().collect();
-                parts.len() == 2
-                    && parts[0].len() == 10
-                    && parts[0].as_bytes().get(2) == Some(&b'/')
-                    && parts[0].as_bytes().get(5) == Some(&b'/')
-                    && parts[1].chars().all(|c| c.is_ascii_digit())
-            });
+        let date_ref_line = before.lines().rev().find(|line| {
+            let t = line.trim();
+            let parts: Vec<&str> = t.split_whitespace().collect();
+            parts.len() == 2
+                && parts[0].len() == 10
+                && parts[0].as_bytes().get(2) == Some(&b'/')
+                && parts[0].as_bytes().get(5) == Some(&b'/')
+                && parts[1].chars().all(|c| c.is_ascii_digit())
+        });
 
         let (date, reference) = match date_ref_line {
             Some(line) => {
@@ -725,21 +741,31 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                         return false;
                     }
                     // Must look like a merchant description: ASCII letters, spaces, digits
-                    t.chars().all(|c| c.is_ascii_alphabetic() || c == ' ' || c.is_ascii_digit() || c == '.' || c == '&')
-                        && t.chars().any(|c| c.is_ascii_uppercase())
+                    t.chars().all(|c| {
+                        c.is_ascii_alphabetic()
+                            || c == ' '
+                            || c.is_ascii_digit()
+                            || c == '.'
+                            || c == '&'
+                    }) && t.chars().any(|c| c.is_ascii_uppercase())
                 });
-                descs.iter().rev().find(|d| {
-                    d.chars().filter(|c| c.is_ascii_uppercase()).count() >= 3
-                }).map(|d| {
-                    // Strip trailing reward digit: "NETFLIX NETFLIX IN 1" -> ("NETFLIX NETFLIX IN", Some(1))
-                    if let Some(space_pos) = d.rfind(' ') {
-                        let maybe_reward = &d[space_pos + 1..];
-                        if maybe_reward.chars().all(|c| c.is_ascii_digit()) {
-                            return (d[..space_pos].to_string(), maybe_reward.parse::<u32>().ok());
+                descs
+                    .iter()
+                    .rev()
+                    .find(|d| d.chars().filter(|c| c.is_ascii_uppercase()).count() >= 3)
+                    .map(|d| {
+                        // Strip trailing reward digit: "NETFLIX NETFLIX IN 1" -> ("NETFLIX NETFLIX IN", Some(1))
+                        if let Some(space_pos) = d.rfind(' ') {
+                            let maybe_reward = &d[space_pos + 1..];
+                            if maybe_reward.chars().all(|c| c.is_ascii_digit()) {
+                                return (
+                                    d[..space_pos].to_string(),
+                                    maybe_reward.parse::<u32>().ok(),
+                                );
+                            }
                         }
-                    }
-                    (d.to_string(), None)
-                })
+                        (d.to_string(), None)
+                    })
             })
             .unwrap_or_default();
         let reward_points = desc_reward.unwrap_or_else(|| {
@@ -765,9 +791,7 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                         .rev()
                         .filter(|l| {
                             let t = l.trim();
-                            !t.is_empty()
-                                && t.len() <= 4
-                                && t.chars().all(|c| c.is_ascii_digit())
+                            !t.is_empty() && t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())
                         })
                         .next()
                         .and_then(|s| s.trim().parse::<u32>().ok())
@@ -781,7 +805,8 @@ fn extract_international_transactions(text: &str) -> Vec<Transaction> {
                 let a_after = &after[a_pos + "Intl.#".len()..];
                 collect_all_column_lines(a_after, |l| {
                     let t = l.trim();
-                    if t.is_empty() || t == "amount" || t.contains("Amount") || t.contains("Intl.#") {
+                    if t.is_empty() || t == "amount" || t.contains("Amount") || t.contains("Intl.#")
+                    {
                         return false;
                     }
                     let cleaned = t.replace(',', "");
@@ -871,7 +896,13 @@ SPENDS OVERVIEW                                        Date                     
                                                                           #
                                                                               ";
         let transactions = parse_transactions(text);
-        assert_eq!(transactions.len(), 4, "Expected 4 transactions, got {}: {:?}", transactions.len(), transactions);
+        assert_eq!(
+            transactions.len(),
+            4,
+            "Expected 4 transactions, got {}: {:?}",
+            transactions.len(),
+            transactions
+        );
         assert_eq!(transactions[3].description, "STREAMING SERVICE IN");
         assert_eq!(transactions[3].amount, rust_decimal::Decimal::new(19900, 2));
         assert_eq!(transactions[3].is_credit, false);
@@ -931,21 +962,36 @@ amount
 MOST IMPORTANT TERMS
 ";
         let transactions = parse_transactions(text);
-        assert_eq!(transactions.len(), 3, "Expected 3 transactions, got {}: {:?}", transactions.len(), transactions);
+        assert_eq!(
+            transactions.len(),
+            3,
+            "Expected 3 transactions, got {}: {:?}",
+            transactions.len(),
+            transactions
+        );
 
-        let upi = transactions.iter().find(|t| t.reference == "10305000001").expect("test data: UPI transaction");
+        let upi = transactions
+            .iter()
+            .find(|t| t.reference == "10305000001")
+            .expect("test data: UPI transaction");
         assert_eq!(upi.description, "UPI Payment Received");
         assert_eq!(upi.amount, rust_decimal::Decimal::new(78400, 2));
         assert!(upi.is_credit);
         assert_eq!(upi.reward_points, 0);
 
-        let grocery = transactions.iter().find(|t| t.reference == "10312000002").expect("test data: grocery transaction");
+        let grocery = transactions
+            .iter()
+            .find(|t| t.reference == "10312000002")
+            .expect("test data: grocery transaction");
         assert_eq!(grocery.description, "GROCERY STORE MUMBAI IN");
         assert_eq!(grocery.amount, rust_decimal::Decimal::new(316025, 2));
         assert!(!grocery.is_credit);
         assert_eq!(grocery.reward_points, 31);
 
-        let streaming = transactions.iter().find(|t| t.reference == "10391000003").expect("test data: streaming transaction");
+        let streaming = transactions
+            .iter()
+            .find(|t| t.reference == "10391000003")
+            .expect("test data: streaming transaction");
         assert_eq!(streaming.description, "STREAMING SERVICE IN");
         assert_eq!(streaming.amount, rust_decimal::Decimal::new(19900, 2));
         assert!(!streaming.is_credit);
@@ -958,14 +1004,20 @@ pub fn parse_transactions(text: &str) -> Vec<Transaction> {
 
     let intl_txns = extract_international_transactions(text);
     for t in &intl_txns {
-        if !transactions.iter().any(|existing: &Transaction| existing.reference == t.reference) {
+        if !transactions
+            .iter()
+            .any(|existing: &Transaction| existing.reference == t.reference)
+        {
             transactions.push(t.clone());
         }
     }
 
     let cs_txns = extract_credit_summary_transactions(text);
     for t in &cs_txns {
-        if !transactions.iter().any(|existing: &Transaction| existing.reference == t.reference) {
+        if !transactions
+            .iter()
+            .any(|existing: &Transaction| existing.reference == t.reference)
+        {
             transactions.push(t.clone());
         }
     }
@@ -996,7 +1048,10 @@ pub fn parse_transactions(text: &str) -> Vec<Transaction> {
 
             let mut peek_input = input;
             if let Ok(t) = single_line_transaction.parse_next(&mut peek_input) {
-                if !transactions.iter().any(|existing: &Transaction| existing.reference == t.reference) {
+                if !transactions
+                    .iter()
+                    .any(|existing: &Transaction| existing.reference == t.reference)
+                {
                     transactions.push(t);
                 }
                 input = peek_input;
@@ -1009,7 +1064,10 @@ pub fn parse_transactions(text: &str) -> Vec<Transaction> {
             }
 
             if let Ok(t) = multi_line_transaction.parse_next(&mut input) {
-                if !transactions.iter().any(|existing: &Transaction| existing.reference == t.reference) {
+                if !transactions
+                    .iter()
+                    .any(|existing: &Transaction| existing.reference == t.reference)
+                {
                     transactions.push(t);
                 }
                 continue;

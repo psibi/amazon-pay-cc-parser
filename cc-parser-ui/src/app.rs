@@ -4,12 +4,12 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Blob, BlobPropertyBag, HtmlInputElement, Url};
 
-
-
 fn find_spends_section(text: &str) -> Option<&str> {
     let start = text.find("SPENDS OVERVIEW").unwrap_or(0);
     let section = &text[start..];
-    let end = section.find("MOST IMPORTANT TERMS").unwrap_or(section.len());
+    let end = section
+        .find("MOST IMPORTANT TERMS")
+        .unwrap_or(section.len());
     Some(&section[..end])
 }
 
@@ -42,7 +42,9 @@ pub fn App() -> impl IntoView {
     };
 
     let on_file_change = move |ev: leptos::ev::Event| {
-        let Some(target) = ev.target() else { return; };
+        let Some(target) = ev.target() else {
+            return;
+        };
         let target = target.unchecked_into::<HtmlInputElement>();
         let files = target.files();
         if let Some(files) = files {
@@ -234,12 +236,22 @@ pub fn App() -> impl IntoView {
         props.set_type("text/csv");
         let Ok(blob) =
             Blob::new_with_str_sequence_and_options(&js_sys::Array::of1(&csv.into()), &props)
-        else { return; };
+        else {
+            return;
+        };
 
-        let Ok(url) = Url::create_object_url_with_blob(&blob) else { return; };
-        let Some(window) = web_sys::window() else { return; };
-        let Some(document) = window.document() else { return; };
-        let Ok(a) = document.create_element("a") else { return; };
+        let Ok(url) = Url::create_object_url_with_blob(&blob) else {
+            return;
+        };
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let Some(document) = window.document() else {
+            return;
+        };
+        let Ok(a) = document.create_element("a") else {
+            return;
+        };
         let a = a.unchecked_into::<web_sys::HtmlAnchorElement>();
         a.set_href(&url);
         let out_name = if file_name.get().ends_with(".pdf") {

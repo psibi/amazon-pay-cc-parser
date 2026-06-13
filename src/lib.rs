@@ -8,14 +8,20 @@ pub fn is_pdf_encrypted(data: &[u8]) -> bool {
         .unwrap_or(false)
 }
 
-pub fn decrypt_pdf_bytes(data: &[u8], password: &str) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
-    let mut doc = lopdf::Document::load_mem_with_options(data, lopdf::LoadOptions::with_password(password))?;
+pub fn decrypt_pdf_bytes(
+    data: &[u8],
+    password: &str,
+) -> Result<Vec<u8>, Box<dyn std::error::Error + Send + Sync>> {
+    let mut doc =
+        lopdf::Document::load_mem_with_options(data, lopdf::LoadOptions::with_password(password))?;
     let mut buf = Vec::new();
     doc.save_to(&mut buf)?;
     Ok(buf)
 }
 
-pub fn extract_text_from_pdf_bytes(data: &[u8]) -> Result<String, Box<dyn std::error::Error + Send + Sync + 'static>> {
+pub fn extract_text_from_pdf_bytes(
+    data: &[u8],
+) -> Result<String, Box<dyn std::error::Error + Send + Sync + 'static>> {
     let doc = lopdf::Document::load_from(Cursor::new(data))?;
     let mut xobject_cache = std::collections::HashMap::new();
     let mut all_lines = Vec::new();
@@ -25,7 +31,9 @@ pub fn extract_text_from_pdf_bytes(data: &[u8]) -> Result<String, Box<dyn std::e
         for cid in &content_ids {
             if let Ok(obj) = doc.get_object(*cid) {
                 if let Ok(stream) = obj.as_stream() {
-                    let data = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+                    let data = stream
+                        .decompressed_content()
+                        .unwrap_or_else(|_| stream.content.clone());
                     let page_lines = extract_lines_with_xobjects(
                         &data,
                         &doc,
@@ -63,11 +71,9 @@ fn get_xobject_content(
     };
 
     let xobj_id = xobj_id.or_else(|| {
-        resource_ids.iter().find_map(|rid| {
-            doc.get_dictionary(*rid)
-                .ok()
-                .and_then(find_in_resources)
-        })
+        resource_ids
+            .iter()
+            .find_map(|rid| doc.get_dictionary(*rid).ok().and_then(find_in_resources))
     })?;
 
     if let Some(content) = cache.get(&xobj_id) {
@@ -80,7 +86,9 @@ fn get_xobject_content(
     if subtype != b"Form" {
         return None;
     }
-    let data = stream.decompressed_content().unwrap_or_else(|_| stream.content.clone());
+    let data = stream
+        .decompressed_content()
+        .unwrap_or_else(|_| stream.content.clone());
     cache.insert(xobj_id, data.clone());
     Some(data)
 }
@@ -119,7 +127,9 @@ fn extract_lines_with_xobjects(
         if b[i] == b'/' {
             i += 1;
             let name_start = i;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.' || b[i] == b'#') {
+            while i < b.len()
+                && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.' || b[i] == b'#')
+            {
                 i += 1;
             }
             let name_slice = &s[name_start..i];
@@ -131,7 +141,9 @@ fn extract_lines_with_xobjects(
             if i + 2 <= b.len() && &s[i..i + 2] == "Do" {
                 i += 2;
                 // Process the XObject inline
-                if let Some(xobj_content) = get_xobject_content(doc, name_slice, resources_opt, resource_ids, xobject_cache) {
+                if let Some(xobj_content) =
+                    get_xobject_content(doc, name_slice, resources_opt, resource_ids, xobject_cache)
+                {
                     let xobj_lines = extract_lines_basic(&xobj_content);
                     for line in &xobj_lines {
                         if !current.trim().is_empty() {
@@ -169,7 +181,10 @@ fn extract_lines_with_xobjects(
             let after = s[j..].trim_start();
             if after.starts_with("Tj") {
                 let inner = &s[start + 1..j - 1];
-                let text = inner.replace("\\(", "(").replace("\\)", ")").replace("\\\\", "\\");
+                let text = inner
+                    .replace("\\(", "(")
+                    .replace("\\)", ")")
+                    .replace("\\\\", "\\");
                 if !current.is_empty() {
                     current.push(' ');
                 }
@@ -210,7 +225,10 @@ fn extract_lines_with_xobjects(
                             cj += 1;
                         }
                         let inner = &array_content[ci + 1..cj - 1];
-                        let text = inner.replace("\\(", "(").replace("\\)", ")").replace("\\\\", "\\");
+                        let text = inner
+                            .replace("\\(", "(")
+                            .replace("\\)", ")")
+                            .replace("\\\\", "\\");
                         array_text.push_str(text.trim());
                         ci = cj;
                     } else {
@@ -267,7 +285,9 @@ fn extract_lines_basic(content: &[u8]) -> Vec<String> {
     while i < b.len() {
         if b[i] == b'/' {
             i += 1;
-            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.' || b[i] == b'#') {
+            while i < b.len()
+                && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.' || b[i] == b'#')
+            {
                 i += 1;
             }
             while i < b.len() && (b[i] == b' ' || b[i] == b'\n' || b[i] == b'\r' || b[i] == b'\t') {
@@ -299,7 +319,10 @@ fn extract_lines_basic(content: &[u8]) -> Vec<String> {
             let after = s[j..].trim_start();
             if after.starts_with("Tj") {
                 let inner = &s[start + 1..j - 1];
-                let text = inner.replace("\\(", "(").replace("\\)", ")").replace("\\\\", "\\");
+                let text = inner
+                    .replace("\\(", "(")
+                    .replace("\\)", ")")
+                    .replace("\\\\", "\\");
                 result.push(text.trim().to_string());
             }
             i = j;
@@ -337,7 +360,10 @@ fn extract_lines_basic(content: &[u8]) -> Vec<String> {
                             cj += 1;
                         }
                         let inner = &array_content[ci + 1..cj - 1];
-                        let text = inner.replace("\\(", "(").replace("\\)", ")").replace("\\\\", "\\");
+                        let text = inner
+                            .replace("\\(", "(")
+                            .replace("\\)", ")")
+                            .replace("\\\\", "\\");
                         array_text.push_str(text.trim());
                         ci = cj;
                     } else {
@@ -367,7 +393,9 @@ fn parse_td_coords(s: &str) -> Option<(f64, f64, usize)> {
     )
         .parse_next(&mut input)
         .ok()?;
-    let _ = space0::<_, winnow::error::ContextError>.parse_next(&mut input).ok()?;
+    let _ = space0::<_, winnow::error::ContextError>
+        .parse_next(&mut input)
+        .ok()?;
     if input.starts_with("Td") {
         Some((x, y, s.len() - input.len() + 2))
     } else {
